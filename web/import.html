@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exreader 导入</title>
+<style>
+  body { padding: 14px; font: 13px/1.5 system-ui, sans-serif; color-scheme: light dark; }
+  fieldset { display: grid; gap: 8px; min-inline-size: 0; border: 1px solid GrayText; border-radius: 4px; }
+  input, select, button { max-width: 100%; font: inherit; }
+  #pattern { font-family: monospace; }
+  small { color: GrayText; }
+</style>
+  <fieldset id="options">
+    <legend>加载本地 TXT</legend>
+    <label for="book">TXT 文件</label>
+    <input id="book" type="file" accept=".txt,text/plain">
+    <label for="encoding">字符集</label>
+    <select id="encoding">
+      <option value="auto">自动识别 BOM，其余按 UTF-8</option>
+      <option value="utf-8">UTF-8</option>
+      <option value="gb18030">GB18030 / GBK</option>
+      <option value="utf-16le">UTF-16 LE</option>
+      <option value="utf-16be">UTF-16 BE</option>
+    </select>
+    <label for="pattern">章节正则</label>
+    <input id="pattern" type="text" spellcheck="false" aria-describedby="hint">
+    <small id="hint">逐行匹配，例如「第一章」「卷一」「Chapter 1」和「1. 序幕」。留空时连续阅读。</small>
+    <button id="import" type="button">导入 TXT</button>
+  </fieldset>
+<p id="status" role="status" aria-live="polite"></p>
+<script>
+  const importButton = document.querySelector("#import");
+  const options = document.querySelector("#options");
+  const fileInput = document.querySelector("#book");
+  const encodingInput = document.querySelector("#encoding");
+  const patternInput = document.querySelector("#pattern");
+  const status = document.querySelector("#status");
+  const readSize = 32 * 1024;
+  const blockSize = 96 * 1024;
+  const headingSize = 4096;
+
+  patternInput.value = String.raw`^\s*(?:第\s*[0-9０-９零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+\s*[章节卷回集部篇]|[卷篇部]\s*[0-9０-９零〇一二三四五六七八九十百千万两]+|(?:chapter|part|volume)\s+(?:\d+|[ivxlcdm]+)\b|[0-9０-９]+[.．、]\s*\S|(?:序章|楔子|引子|尾声|后记|番外)(?=\s|[:：]|$)).*$`;
+
+  let pending;
+  window.openidea.onMessage((message) => {
+    const newline = message.indexOf("\n");
+    if (pending && message.slice(0, newline) === pending.key) {
+      const reply = message.slice(newline + 1);
+      if (reply === "ok") pending.resolve();
+      else pending.reject(new Error(reply));
+    }
+  });
+
+  async function request(key, operation, body = "") {
+    let timeout;
+    try {
+      await new Promise((resolve, reject) => {
+        pending = { key, resolve, reject };
+        timeout = setTimeout(() => reject(new Error("导入未收到确认，请重试。")), 15000);
+        window.openidea.postMessage(key + "\n" + operation + "\n" + body);
+      });
+    } finally {
+      clearTimeout(timeout);
+      pending = undefined;
+    }
+  }
+
+  async function decoderFor(file, encoding) {
+    if (encoding === "auto") {
+      const bom = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+      if (bom[0] === 0xff && bom[1] === 0xfe) encoding = "utf-16le";
+      else if (bom[0] === 0xfe && bom[1] === 0xff) encoding = "utf-16be";
+      else encoding = "utf-8";
+    }
+    return new TextDecoder(encoding, { fatal: true });
+  }
+
+  async function importBook(file, encoding, pattern, send, progress) {
+    const decoder = await decoderFor(file, encoding);
+    let block = "";
+    let title = "";
+    let tail = "";
+    let longLine = false;
+    let chapters = 0;
+
+    async function flush() {
+      const text = block.replace(/\s+/gu, " ").trim();
+      if (text) await send("block", "\0" + chapters + ":" + title + "\n" + text);
+      block = "";
+    }
+
+    async function append(text) {
+      if (text.includes("\0")) throw new Error("文件包含空字符，请检查文件编码。");
+      if (block.length + text.length > blockSize) await flush();
+      block += text;
+    }
+
+    async function line(text) {
+      if (!longLine && text.length <= headingSize && pattern?.test(text)) {
+        await flush();
+        title = Array.from(text.trim()).slice(0, 100).join("");
+        chapters++;
+      }
+      await append(text + "\n");
+      longLine = false;
+    }
+
+    async function consume(text) {
+      const lines = (tail + text).split(/\r\n|[\r\n]/u);
+      tail = lines.pop();
+      for (const text of lines) await line(text);
+      if (tail.length > headingSize) {
+        await append(tail);
+        tail = "";
+        longLine = true;
+      }
+    }
+
+    await send("begin");
+    for (let offset = 0; offset < file.size; offset += readSize) {
+      const end = Math.min(offset + readSize, file.size);
+      const bytes = await file.slice(offset, end).arrayBuffer();
+      await consume(decoder.decode(bytes, { stream: true }));
+      progress(end / file.size, chapters);
+    }
+    await consume(decoder.decode());
+    if (tail) await line(tail);
+    await flush();
+    await send("finish");
+    return chapters;
+  }
+
+  importButton.addEventListener("click", async () => {
+    const file = fileInput.files[0];
+    if (!file || !/\.txt$/i.test(file.name)) {
+      status.textContent = "请选择 TXT 文件。";
+      return;
+    }
+
+    let pattern;
+    const source = patternInput.value.trim();
+    try {
+      if (source) pattern = new RegExp(source, "iu");
+    } catch {
+      status.textContent = "章节正则格式有误，请修改后重试。";
+      patternInput.focus();
+      return;
+    }
+
+    options.disabled = true;
+    status.textContent = "正在准备导入…";
+    let sendAbort;
+    try {
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        (byte) => byte.toString(16).padStart(2, "0")).join("");
+      let sequence = 0;
+      const send = (operation, body) => request(id + ":" + sequence++, operation, body);
+      sendAbort = () => window.openidea.postMessage(id + ":" + sequence++ + "\nabort\n");
+      const chapters = await importBook(file, encodingInput.value, pattern, send, (ratio, count) => {
+        status.textContent = `正在导入 ${Math.floor(ratio * 100)}% · 已识别 ${count} 章`;
+      });
+      status.textContent = chapters
+        ? `已导入，识别到 ${chapters} 章。请在底部状态栏阅读。`
+        : "已导入，可在底部状态栏连续阅读。";
+    } catch (error) {
+      status.textContent = error instanceof TypeError
+        ? "无法按当前编码读取 TXT，请更换字符集后重试。"
+        : error.message;
+      sendAbort?.();
+    } finally {
+      options.disabled = false;
+    }
+  });
+</script>

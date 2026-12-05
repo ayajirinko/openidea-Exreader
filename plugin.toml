@@ -1,0 +1,128 @@
+id = "ayajirinko.exreader"
+name = "Exreader"
+version = "0.4.4"
+description = "在 OpenIDEA 底部状态栏阅读本地 TXT，支持快捷键翻页和显隐。"
+authors = ["ayajirinko"]
+license = "MIT"
+homepage = "https://github.com/ayajirinko/openidea-Exreader"
+categories = ["tools"]
+engines.openidea = "^1.19"
+wasm = "dist/plugin.wasm"
+icon = "icon.svg"
+activation = ["on-startup-finished", "on-view:navigation"]
+
+[capabilities]
+required = ["storage"]
+
+[[contributes.views]]
+id = "navigation"
+title = "Exreader"
+location = "right"
+icon = "icon.svg"
+
+[[contributes.dialogs]]
+id = "import"
+title = "Exreader · 导入 TXT"
+web = "web/import.html"
+width = 480
+height = 390
+
+[[contributes.dialogs]]
+id = "contents"
+title = "Exreader · 章节目录"
+web = "web/contents.html"
+width = 480
+height = 500
+
+[[contributes.statusBar]]
+id = "import-txt"
+text = "E"
+command = "status-click"
+align = "right"
+
+[[contributes.commands]]
+id = "open"
+title = "Exreader: 打开 TXT"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "status-click"
+title = "Exreader: 状态栏 E 按钮"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "previous"
+title = "Exreader: 上一页"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "next"
+title = "Exreader: 下一页"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "previous-chapter"
+title = "Exreader: 上一章"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "next-chapter"
+title = "Exreader: 下一章"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "contents"
+title = "Exreader: 章节目录"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "toggle"
+title = "Exreader: 显示或隐藏正文"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "show-content"
+title = "Exreader: 显示内容"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "clear"
+title = "Exreader: 清除已导入正文"
+category = "Exreader"
+
+[[contributes.commands]]
+id = "shortcut-help"
+title = "Exreader: 如何修改快捷键"
+category = "Exreader"
+
+[contributes.settings]
+title = "Exreader"
+
+[[contributes.settings.pages]]
+id = "shortcuts"
+title = "快捷键"
+schema = "shortcuts.schema.json"
+
+[[contributes.settings.pages.actions]]
+title = "查看快捷键修改方法"
+command = "shortcut-help"
+
+[[contributes.keymaps]]
+command = "open"
+key = "Ctrl+Shift+Alt+F5"
+mac = "Meta+Shift+Alt+F5"
+
+[[contributes.keymaps]]
+command = "previous"
+key = "Ctrl+Shift+Alt+F6"
+mac = "Meta+Shift+Alt+F6"
+
+[[contributes.keymaps]]
+command = "next"
+key = "Ctrl+Shift+Alt+F7"
+mac = "Meta+Shift+Alt+F7"
+
+[[contributes.keymaps]]
+command = "toggle"
+key = "Ctrl+Shift+Alt+F9"
+mac = "Meta+Shift+Alt+F9"

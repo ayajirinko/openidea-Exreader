@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>章节目录</title>
+<style>
+  body { padding: 12px; font: 13px/1.5 system-ui, sans-serif; color-scheme: light dark; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li + li { margin-top: 4px; }
+  button { font: inherit; }
+  li button { width: 100%; padding: 6px 9px; text-align: start; overflow-wrap: anywhere; }
+  button[aria-current="location"] { font-weight: 700; }
+  #more { margin-top: 10px; }
+</style>
+<p id="status" role="status" aria-live="polite"></p>
+<ul id="chapters" aria-label="章节"></ul>
+<button id="more" type="button" hidden>加载更多章节</button>
+<script>
+  const list = document.querySelector("#chapters");
+  const status = document.querySelector("#status");
+  const more = document.querySelector("#more");
+  const session = Array.from(crypto.getRandomValues(new Uint8Array(12)),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  let sequence = 0;
+  let book;
+  let next = 0;
+  let currentButton;
+  let pending;
+
+  window.openidea.onMessage(message => {
+    const { key, data } = JSON.parse(message);
+    if (key === pending?.key) pending.resolve(data);
+  });
+
+  async function request(op, block) {
+    let timeout;
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const key = session + ":" + sequence++;
+        pending = { key, resolve };
+        timeout = setTimeout(() => reject(new Error("未收到目录响应，请重试。")), 15000);
+        window.openidea.postMessage(JSON.stringify({ key, op, block, book }));
+      });
+      if (data.error) throw new Error(data.error);
+      return data;
+    } finally {
+      clearTimeout(timeout);
+      pending = undefined;
+    }
+  }
+
+  async function jump(block) {
+    if (pending) return;
+    try {
+      await request("jump", block);
+      await window.openidea.dialog.close();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+
+  function add(entry, current) {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = entry.title;
+    button.addEventListener("click", () => jump(entry.block));
+    if (entry.block <= current) {
+      currentButton?.removeAttribute("aria-current");
+      button.setAttribute("aria-current", "location");
+      currentButton = button;
+    }
+    row.append(button);
+    list.append(row);
+  }
+
+  async function load() {
+    if (pending || next === null) return;
+    more.disabled = true;
+    status.textContent = "正在加载章节…";
+    try {
+      let entries;
+      do {
+        const data = await request("list", next);
+        book = data.book;
+        next = data.next ?? null;
+        entries = data.entries;
+        for (const entry of entries) add(entry, data.current);
+      } while (!entries.length && next !== null);
+      status.textContent = list.children.length ? "" : "当前 TXT 未识别到章节。";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      more.hidden = next === null;
+      more.disabled = false;
+    }
+  }
+
+  more.addEventListener("click", load);
+  load();
+</script>
