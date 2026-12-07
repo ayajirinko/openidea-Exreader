@@ -1,7 +1,8 @@
 id = "ayajirinko.exreader"
 name = "Exreader"
-version = "0.4.4"
+version = "0.4.5"
 description = "在 OpenIDEA 底部状态栏阅读本地 TXT，支持快捷键翻页和显隐。"
+description-file = "overview.md"
 authors = ["ayajirinko"]
 license = "MIT"
 homepage = "https://github.com/ayajirinko/openidea-Exreader"

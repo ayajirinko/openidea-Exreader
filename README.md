@@ -5,7 +5,7 @@ Exreader 是一个 OpenIDEA 插件。它将本地 TXT 正文分成短页，在 I
 ## 安装和使用
 
 1. 使用支持插件 API 1.19 的 OpenIDEA（以 v0.1.56 的 SDK 构建）。
-2. 在 OpenIDEA 的「设置 → 插件」中选择「从磁盘安装插件」，打开 `ayajirinko.exreader-0.4.4.oiplugin`。
+2. 在 OpenIDEA 的「设置 → 插件」中选择「从磁盘安装插件」，打开 `ayajirinko.exreader-0.4.5.oiplugin`。
 3. 正文未显示时，点击底部状态栏的 **E** 并选择「导入 TXT」，也可随时在命令面板运行 **Exreader: 打开 TXT**。在弹出的窗口选择本地文件、字符集和章节正则，然后点击「导入 TXT」。
 
 | 操作 | Windows / Linux | macOS |
@@ -42,8 +42,8 @@ TXT 没有插件设定的总大小上限，可导入的大小取决于磁盘空�
 rustup target add wasm32-wasip2
 cargo test --locked
 openidea-plugin build
-openidea-plugin pack . --out dist/ayajirinko.exreader-0.4.4.oiplugin
-openidea-plugin check dist/ayajirinko.exreader-0.4.4.oiplugin
+openidea-plugin pack . --out dist/ayajirinko.exreader-0.4.5.oiplugin
+openidea-plugin check dist/ayajirinko.exreader-0.4.5.oiplugin
 ```
 
 本地开发可运行 `openidea-plugin link .`，然后在 OpenIDEA 的插件设置中重新加载。
